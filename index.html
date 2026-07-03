@@ -1078,7 +1078,10 @@
       // 천장 거리 (수평선 위로 멀어질수록 멀어짐)
       const ceilDist = (halfH * 1.0) / (halfH - y);
       // 바닥 거리 (수평선 아래 멀어질수록 멀어짐)
-      const floorDist = (halfH * 1.0) / (y + 1);
+      //   Loop y=0 (화면 바닥, 가장 가까운 곳) → floorDist = 1 (작은 거리)
+      //   Loop y=halfH-1 (수평선 바로 아래, 가장 먼 곳) → floorDist = halfH (큰 거리)
+      //   주의: 화면 좌표 y_screen = H-1 - loop_y (반전 매핑)
+      const floorDist = (halfH * 1.0) / (halfH - y);
 
       const floorStepX = (planeX * 2) * floorDist / W;
       const floorStepY = (planeY * 2) * floorDist / W;
