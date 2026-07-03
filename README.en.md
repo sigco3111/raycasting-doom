@@ -10,12 +10,12 @@ A **Raycasting rendering engine** built from scratch using **only 2D canvas and 
 
 ## 🎬 Live Demo
 
-> **👉 https://raycasting-doom.vercel.app/** — Open in browser (60fps, HTML5 Canvas)
+> **👉 [https://raycasting-doom.vercel.app/](https://raycasting-doom.vercel.app/)** — Open in browser (60fps, HTML5 Canvas)
 
 | | |
 |---|---|
 | ![Demo](https://img.shields.io/badge/Live-Demo-7C3AED?style=for-the-badge&logo=vercel&logoColor=white) | [![Repo](https://img.shields.io/badge/GitHub-sigco3111%2Fraycasting--doom-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sigco3111/raycasting-doom) |
-| ![Status](https://img.shields.io/badge/Status-In%20Development-F59E0B?style=flat-square) | ![Stack](https://img.shields.io/badge/Stack-HTML5%20Canvas%20%2B%20Raycasting-000000?style=flat-square) |
+| ![Status](https://img.shields.io/badge/Status-Live-22C55E?style=flat-square) | ![Stack](https://img.shields.io/badge/Stack-HTML5%20Canvas%20%2B%20Raycasting-000000?style=flat-square) |
 | ![License](https://img.shields.io/badge/License-MIT-F1C40F?style=flat-square) | ![Deps](https://img.shields.io/badge/Dependencies-0-9CA3AF?style=flat-square) |
 
 ### 🎮 Quick Usage
@@ -36,6 +36,7 @@ This project's code is **automatically generated** using the model and prompt be
 | **Model** | MiniMax-M3 |
 | **Runtime** | OpenCode CLI |
 | **Repository** | [`sigco3111/raycasting-doom`](https://github.com/sigco3111/raycasting-doom) |
+| **Live** | [https://raycasting-doom.vercel.app/](https://raycasting-doom.vercel.app/) |
 | **License** | MIT |
 | **Dependencies** | None (HTML5 Canvas, single HTML file) |
 
@@ -161,14 +162,17 @@ ctx.fillStyle = `rgb(${r|0}, ${g|0}, ${b|0})`;
 
 ## 🚀 Quick Start
 
-### Method 1: Just open in browser
+### Method 1: Live demo (easiest)
+Click the [🎬 Live Demo](https://raycasting-doom.vercel.app/) link above.
+
+### Method 2: Just open in browser
 ```bash
 open index.html        # macOS
 xdg-open index.html    # Linux
 start index.html       # Windows
 ```
 
-### Method 2: Local server (recommended)
+### Method 3: Local server (recommended)
 ```bash
 python3 -m http.server 8000
 # → http://localhost:8000
@@ -255,19 +259,6 @@ const CONFIG = {
 - **DDA**: fastest, grid-cell jumps (recommended)
 - **Naive ray-grid**: intuitive, ~30-50% slower than DDA
 - **Sphere tracing**: smooth SDFs, overspec for this case
-
----
-
-## 🗺️ Roadmap
-
-- [x] **v0.0** — Repository + README scaffolding
-- [ ] **v0.1** — Single HTML MVP: DDA raycasting + static maze
-- [ ] **v0.2** — Keyboard move·rotate + distance shading
-- [ ] **v0.3** — Minimap + start position reset
-- [ ] **v0.4** — Vercel deploy + live demo
-- [ ] **v0.5** — Wall textures (texture mapping)
-- [ ] **v0.6** — Floor/ceiling color gradients
-- [ ] **v1.0** — Sprite rendering (enemies·items)
 
 ---
 

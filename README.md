@@ -10,12 +10,12 @@ Three.js 같은 3D 라이브러리 없이, **오직 2D 캔버스와 순수 자�
 
 ## 🎬 라이브 데모 (Live Demo)
 
-> **👉 https://raycasting-doom.vercel.app/** — 브라우저에서 바로 실행 (60fps, HTML5 Canvas)
+> **👉 [https://raycasting-doom.vercel.app/](https://raycasting-doom.vercel.app/)** — 브라우저에서 바로 실행 (60fps, HTML5 Canvas)
 
 | | |
 |---|---|
 | ![Demo](https://img.shields.io/badge/Live-Demo-7C3AED?style=for-the-badge&logo=vercel&logoColor=white) | [![Repo](https://img.shields.io/badge/GitHub-sigco3111%2Fraycasting--doom-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sigco3111/raycasting-doom) |
-| ![Status](https://img.shields.io/badge/Status-In%20Development-F59E0B?style=flat-square) | ![Stack](https://img.shields.io/badge/Stack-HTML5%20Canvas%20%2B%20Raycasting-000000?style=flat-square) |
+| ![Status](https://img.shields.io/badge/Status-Live-22C55E?style=flat-square) | ![Stack](https://img.shields.io/badge/Stack-HTML5%20Canvas%20%2B%20Raycasting-000000?style=flat-square) |
 | ![License](https://img.shields.io/badge/License-MIT-F1C40F?style=flat-square) | ![Deps](https://img.shields.io/badge/Dependencies-0-9CA3AF?style=flat-square) |
 
 ### 🎮 빠른 사용법
@@ -29,13 +29,14 @@ Three.js 같은 3D 라이브러리 없이, **오직 2D 캔버스와 순수 자�
 
 ## 🤖 생성 정보 (Attribution)
 
-이 프로젝트의 코드는 아래 모델과 프롬프트를 이용해 **자동으로 생성**됩니다.
+이 프로젝트의 코드는 아래 모델과 프롬프트를 이용해 **자동으로 생성**되었습니다.
 
 | 항목 | 값 |
 |---|---|
 | **모델** | MiniMax-M3 |
 | **실행 환경** | OpenCode CLI |
 | **저장소** | [`sigco3111/raycasting-doom`](https://github.com/sigco3111/raycasting-doom) |
+| **라이브** | [https://raycasting-doom.vercel.app/](https://raycasting-doom.vercel.app/) |
 | **라이선스** | MIT |
 | **의존성** | 없음 (HTML5 Canvas, 단일 HTML) |
 
@@ -159,14 +160,17 @@ ctx.fillStyle = `rgb(${r|0}, ${g|0}, ${b|0})`;
 
 ## 🚀 실행 방법 (Quick Start)
 
-### 방법 1: 그냥 브라우저로 열기
+### 방법 1: 라이브 데모 (가장 간단)
+위 [🎬 라이브 데모](https://raycasting-doom.vercel.app/) 링크 클릭 → 즉시 실행
+
+### 방법 2: 그냥 브라우저로 열기
 ```bash
 open index.html        # macOS
 xdg-open index.html    # Linux
 start index.html       # Windows
 ```
 
-### 방법 2: 로컬 서버 (권장)
+### 방법 3: 로컬 서버 (권장)
 ```bash
 python3 -m http.server 8000
 # → http://localhost:8000
@@ -259,19 +263,6 @@ const CONFIG = {
 
 ---
 
-## 🗺️ 로드맵 (Roadmap)
-
-- [x] **v0.0** — 저장소 + README 스캐폴딩
-- [ ] **v0.1** — 단일 HTML MVP: DDA 레이캐스팅 + 정적 미로
-- [ ] **v0.2** — 키보드 이동·회전 + 거리 명암
-- [ ] **v0.3** — 미니맵 + 시작 위치 리셋
-- [ ] **v0.4** — Vercel 배포 + 라이브 데모
-- [ ] **v0.5** — 벽 텍스처 (텍스처 매핑)
-- [ ] **v0.6** — 바닥/천장 색상 그라데이션
-- [ ] **v1.0** — 스프라이트 (적·아이템) 렌더링
-
----
-
 ## 📚 관련 알고리즘 (Related Algorithms)
 
 | 알고리즘 | 용도 | 복잡도 |
@@ -298,7 +289,7 @@ MIT © 2026 sigco3111
 
 ## 🙏 Acknowledgments
 
-이 프로젝트는 **MiniMax-M3** 모델과 OpenCode CLI 환경에서 생성됩니다. 프롬프트 엔지니어링과 디자인 결정은 저장소 소유자가 직접 수행했습니다.
+이 프로젝트는 **MiniMax-M3** 모델과 OpenCode CLI 환경에서 생성되었습니다. 프롬프트 엔지니어링과 디자인 결정은 저장소 소유자가 직접 수행했습니다.
 
 - **Wolfenstein 3D (1992)**: id Software — *"역사상 첫 FPS, raycasting 알고리즘 대중화"*
 - **Lode's Computer Graphics Tutorial**: [lodev.org/cgtutor/raycasting.html](https://lodev.org/cgtutor/raycasting.html) — 가장 친절한 raycasting 튜토리얼
