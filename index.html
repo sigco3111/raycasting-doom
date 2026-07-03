@@ -1,27 +1,1550 @@
-<!--
-  🚧 Under construction — OpenCode (MiniMax-M3) 가 다음 프롬프트로 작업할 예정:
-
-  "Three.js 같은 3D 라이브러리를 쓰지 않고, 오직 2D 캔버스와 순수 자바스크립트
-   수학 공식만을 사용하여 90년대 고전 FPS 게임(울펜슈타인 3D) 방식의 레이캐스팅
-   (Raycasting) 렌더링 엔진을 밑바닥부터 구현해줘. 미로 같은 맵을 키보드 방향키로
-   1인칭 시점에서 탐험할 수 있어야 하며 거리 원근감에 따른 벽의 명암 처리가
-   들어가야 해.
-   Implementation Advice: Use HTML5 Canvas. This is a classic algorithm
-   (Wolfenstein 3D style). Cast rays for each vertical strip of the screen.
-   No need for WebGL; direct pixel manipulation or ctx.fillRect vertical lines
-   work well. 모든 의존관계의 코드를 하나의 HTML에 담는 형태로 코드 작성."
-
-  자세한 내용은 README.md 참조.
--->
 <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>raycasting-doom</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Raycasting Doom — 울펜슈타인 3D 스타일 엔진 v2</title>
+<style>
+  :root {
+    --hud-bg: rgba(20, 14, 10, 0.78);
+    --hud-border: rgba(255, 200, 120, 0.45);
+    --hud-fg: #f5e3c0;
+    --accent: #ffb84d;
+    --accent-dim: #8b6a3a;
+    --hp-low: #d23a3a;
+    --hp-mid: #d2a13a;
+    --hp-hi:  #4ad26b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #000;
+    color: var(--hud-fg);
+    font-family: 'Courier New', 'Menlo', monospace;
+    overflow: hidden;
+    user-select: none;
+  }
+  #stage {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, #1a1208 0%, #000 70%);
+  }
+  #wrap {
+    position: relative;
+    box-shadow:
+      0 0 0 2px #1a1208,
+      0 0 0 4px #2a1c0c,
+      0 0 30px rgba(255, 184, 77, 0.15),
+      0 0 80px rgba(0, 0, 0, 0.9);
+    border-radius: 2px;
+  }
+  canvas#view {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #000;
+  }
+  #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+
+  /* 크로스헤어 */
+  #crosshair {
+    position: absolute; top: 50%; left: 50%;
+    width: 20px; height: 20px;
+    transform: translate(-50%, -50%);
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute;
+    background: rgba(255, 184, 77, 0.7);
+    box-shadow: 0 0 2px rgba(0,0,0,0.8);
+  }
+  #crosshair::before {
+    top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-50%);
+  }
+  #crosshair::after {
+    left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%);
+  }
+  /* 크로스헤어 색 동적 변경 (사격 시 빨강) */
+  #crosshair.shoot::before, #crosshair.shoot::after {
+    background: rgba(255, 80, 80, 0.95);
+  }
+
+  /* 좌상단 통계 */
+  #stats {
+    position: absolute; top: 10px; left: 10px;
+    padding: 8px 12px;
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
+    border-radius: 3px;
+    font-size: 12px; line-height: 1.5; min-width: 170px;
+  }
+  #stats .label { color: var(--accent-dim); }
+  #stats .value { color: var(--accent); font-weight: bold; }
+
+  /* 우상단 타이틀 */
+  #title {
+    position: absolute; top: 10px; right: 10px;
+    padding: 6px 12px;
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
+    border-radius: 3px;
+    font-size: 11px; color: var(--accent-dim); letter-spacing: 2px;
+  }
+  #title b { color: var(--accent); }
+
+  /* 좌하단 도움말 */
+  #help {
+    position: absolute; bottom: 10px; left: 10px;
+    padding: 8px 12px;
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
+    border-radius: 3px;
+    font-size: 12px; line-height: 1.7; max-width: 240px;
+  }
+  #help .title { color: var(--accent); font-weight: bold; margin-bottom: 4px; letter-spacing: 1px; }
+  #help kbd {
+    display: inline-block; padding: 1px 6px; margin: 0 2px;
+    background: rgba(255, 184, 77, 0.15);
+    border: 1px solid var(--hud-border);
+    border-radius: 2px; color: var(--accent); font-family: inherit; font-size: 11px;
+  }
+
+  /* HP / 탄약 패널 (우하단 — 미니맵 위) */
+  #combat {
+    position: absolute; bottom: 10px; right: 10px;
+    padding: 8px 12px;
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
+    border-radius: 3px;
+    font-size: 12px; line-height: 1.6;
+    min-width: 170px;
+    text-align: left;
+  }
+  #combat .row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  #combat .lbl { color: var(--accent-dim); width: 32px; font-size: 11px; }
+  #hpbar {
+    position: relative;
+    flex: 1; height: 10px;
+    background: rgba(0,0,0,0.5);
+    border: 1px solid var(--hud-border);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+  #hpfill {
+    height: 100%;
+    width: 100%;
+    background: var(--hp-hi);
+    transition: width 0.15s ease, background 0.15s ease;
+  }
+  #hpnum, #ammonum { color: var(--accent); font-weight: bold; font-variant-numeric: tabular-nums; min-width: 30px; text-align: right; }
+  #ammonum { color: #b0e0ff; }
+
+  /* 데미지 비네트 */
+  #dmgvignette {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(200, 30, 30, 0.55) 100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease-out;
+  }
+  #dmgvignette.show { opacity: 1; }
+
+  /* 히트 마커 (적이 맞았을 때 표시) */
+  #hitmarker {
+    position: absolute; top: 50%; left: 50%;
+    width: 16px; height: 16px;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    transition: opacity 0.08s ease-out;
+  }
+  #hitmarker.show { opacity: 1; }
+  #hitmarker::before, #hitmarker::after {
+    content: ''; position: absolute;
+    background: rgba(255, 255, 255, 0.95);
+  }
+  #hitmarker::before {
+    top: 50%; left: 0; right: 0; height: 2px; transform: translateY(-50%) rotate(45deg);
+  }
+  #hitmarker::after {
+    top: 50%; left: 0; right: 0; height: 2px; transform: translateY(-50%) rotate(-45deg);
+  }
+
+  /* 픽업 메시지 */
+  #pickupmsg {
+    position: absolute; top: 35%; left: 50%;
+    transform: translate(-50%, 0);
+    padding: 8px 16px;
+    background: rgba(40, 100, 60, 0.85);
+    border: 1px solid #6ad28a;
+    border-radius: 3px;
+    color: #d8f5e2;
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    pointer-events: none;
+  }
+  #pickupmsg.show { opacity: 1; }
+
+  /* 오버레이 */
+  #overlay {
+    position: absolute; inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 10;
+    pointer-events: auto; cursor: pointer;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h1 {
+    font-size: 42px; letter-spacing: 6px;
+    color: var(--accent);
+    text-shadow: 0 0 20px rgba(255, 184, 77, 0.5);
+    margin-bottom: 16px;
+  }
+  #overlay .subtitle {
+    font-size: 14px; color: var(--hud-fg);
+    margin-bottom: 32px; opacity: 0.8;
+  }
+  #overlay .start {
+    padding: 12px 32px;
+    background: rgba(255, 184, 77, 0.15);
+    border: 2px solid var(--accent);
+    border-radius: 3px;
+    color: var(--accent);
+    font-size: 16px; letter-spacing: 4px;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+  #overlay .controls {
+    margin-top: 36px; font-size: 12px; line-height: 1.8;
+    color: var(--hud-fg); opacity: 0.7; text-align: center;
+  }
+  #overlay .gameover h1 { color: #ff5555; }
+</style>
 </head>
 <body>
-<p style="font-family:system-ui;text-align:center;margin-top:20vh">
-  🚧 Under construction. <a href="./README.md">README.md</a> 참조.
-</p>
+<div id="stage">
+  <div id="wrap">
+    <canvas id="view" width="640" height="400"></canvas>
+    <div id="hud">
+      <div id="crosshair"></div>
+      <div id="hitmarker"></div>
+      <div id="dmgvignette"></div>
+      <div id="pickupmsg"></div>
+
+      <div id="stats">
+        <div><span class="label">FPS </span><span class="value" id="fps">--</span></div>
+        <div><span class="label">POS </span><span class="value" id="pos">(0.0, 0.0)</span></div>
+        <div><span class="label">DIR </span><span class="value" id="dir">0°</span></div>
+        <div><span class="label">MAP </span><span class="value" id="mapstat">OFF</span></div>
+        <div><span class="label">KILLS </span><span class="value" id="kills">0</span></div>
+      </div>
+
+      <div id="title"><b>RAYCASTING</b> · DOOM v2</div>
+
+      <div id="combat">
+        <div class="row">
+          <span class="lbl">HP</span>
+          <div id="hpbar"><div id="hpfill"></div></div>
+          <span id="hpnum">100</span>
+        </div>
+        <div class="row">
+          <span class="lbl">AMMO</span>
+          <span id="ammonum">30</span>
+          <span style="color:#888">/ 99</span>
+        </div>
+        <div class="row">
+          <span class="lbl">WPN</span>
+          <span style="color:var(--accent)">PISTOL</span>
+        </div>
+      </div>
+
+      <div id="help">
+        <div class="title">⌨ CONTROLS</div>
+        <div><kbd>↑</kbd><kbd>W</kbd> 전진</div>
+        <div><kbd>↓</kbd><kbd>S</kbd> 후진</div>
+        <div><kbd>←</kbd><kbd>→</kbd> 좌우 회전</div>
+        <div><kbd>A</kbd><kbd>D</kbd> 좌우 스트레이프</div>
+        <div><kbd>LMB</kbd>/<kbd>SPACE</kbd> 발사</div>
+        <div><kbd>R</kbd> 리셋 / 부활</div>
+        <div><kbd>M</kbd> 미니맵</div>
+        <div><kbd>N</kbd> 사운드 토글</div>
+      </div>
+    </div>
+
+    <div id="overlay">
+      <h1>RAYCASTING DOOM</h1>
+      <div class="subtitle">— 울펜슈타인 3D 스타일 레이캐스팅 엔진 v2 —</div>
+      <div class="start">▶ CLICK TO START</div>
+      <div class="controls">
+        적을 처치하고 미로를 탐험하세요<br>
+        체력/탄약 아이템을 수집하고 발사로 싸우세요
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =========================================================
+   RAYCASTING DOOM v2 — 울펜슈타인 3D 스타일 엔진 고도화판
+   - DDA 레이캐스팅 + 텍스처 매핑
+   - Floor/Ceiling 텍스처 캐스팅
+   - 스프라이트 렌더링 (빌보드 + 깊이 정렬)
+   - 1인칭 무기 + 발사 애니메이션 + 머즐 플래시
+   - 적 AI (추적 + 접촉 데미지)
+   - 아이템 시스템 (체력/탄약 픽업)
+   - HUD (HP 바, 탄약, 처치수)
+   - Web Audio API 절차적 사운드
+   - 미니맵 + 광선 시각화
+   ========================================================= */
+
+(function () {
+  // =====================================================
+  // 1) 설정
+  // =====================================================
+  const CFG = {
+    SCREEN_W: 640,
+    SCREEN_H: 400,
+    TEX_SIZE: 64,
+    FOV: Math.PI / 3,            // 60°
+    MOVE_SPEED: 0.045,
+    ROT_SPEED: 0.0028,
+    PLAYER_RADIUS: 0.18,
+    SHADE_FACTOR: 0.018,
+    SIDE_DARKEN: 0.78,
+    MINIMAP_SCALE: 5,
+    MINIMAP_PAD: 8,
+    MINIMAP_DEFAULT: false,
+    SHOW_RAYS: false,
+    RAY_VIS_STEP: 8,
+
+    // 전투
+    PLAYER_MAX_HP: 100,
+    PLAYER_MAX_AMMO: 99,
+    PLAYER_START_AMMO: 30,
+    BULLET_DAMAGE: 25,
+    FIRE_COOLDOWN_MS: 280,
+    ENEMY_DAMAGE: 8,
+    ENEMY_ATTACK_RANGE: 0.55,
+    ENEMY_SPEED: 0.018,
+    ENEMY_HP: 50,
+    SPRITE_ENEMY: 1,
+    SPRITE_HEALTH: 2,
+    SPRITE_AMMO: 3,
+
+    // 픽업
+    HEALTH_AMOUNT: 25,
+    AMMO_AMOUNT: 12,
+    PICKUP_RANGE: 0.45,
+
+    // 무기 / 발사 애니메이션
+    RECOIL_PIXELS: 14,
+    RECOIL_DURATION_MS: 140,
+
+    // 효과음
+    AUDIO_ENABLED: true,
+  };
+
+  // =====================================================
+  // 2) 맵
+  //    0=빈공간, 1~4=벽타입, D=문(타입5로 처리)
+  // =====================================================
+  const MAP_RAW = [
+    '111111111111111111111111',
+    '1............1.........1',
+    '1.1111.11111.1.11111.21.1',
+    '1.1..1.1...1.1.1...1.1..1',
+    '1.1..1.1...1.1.1...1.1..1',
+    '1.1..1.11111.1.11111.1.31',
+    '1.1..1..............1...1',
+    '1.1111.111.1111111.1111.1',
+    '1......1..1......1......1',
+    '1.1111.32.1.1111.1.1111.1',
+    '1....1.1..1.1..1.1.1....1',
+    '111.1.1111.1.1..1.1.11111',
+    '1..1.1....1.1.1111.1....1',
+    '1..1.111..1.1......1.41.1',
+    '1..1.1.1..1.1111111.1.1.1',
+    '1.11.1.1..1..........1.11',
+    '1.1..1.111111.11111.1.1.1',
+    '1.1...........1..1..1.1.1',
+    '1.1111111111.1.1111.111.1',
+    '1............1..........1',
+    '1.1111111.1111111111.11.1',
+    '1..........1............1',
+    '1.1111111..1.111111111.1',
+    '111111111111111111111111',
+  ];
+
+  const MAP_W = MAP_RAW[0].length;
+  const MAP_H = MAP_RAW.length;
+  const MAP = new Uint8Array(MAP_W * MAP_H);
+  for (let y = 0; y < MAP_H; y++) {
+    for (let x = 0; x < MAP_W; x++) {
+      const ch = MAP_RAW[y][x];
+      MAP[y * MAP_W + x] = (ch === '.' || ch === ' ') ? 0 : (parseInt(ch, 10) || 1);
+    }
+  }
+
+  function findEmptyStart() {
+    for (let y = 2; y < MAP_H - 2; y++) {
+      for (let x = 2; x < MAP_W - 2; x++) {
+        if (MAP[y * MAP_W + x] === 0) return { x: x + 0.5, y: y + 0.5 };
+      }
+    }
+    return { x: 1.5, y: 1.5 };
+  }
+  const START = findEmptyStart();
+
+  // =====================================================
+  // 3) 텍스처 생성 (절차적)
+  // =====================================================
+  function makeTex(size, drawFn) {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const cx = c.getContext('2d');
+    const id = cx.createImageData(size, size);
+    drawFn(id.data, size);
+    cx.putImageData(id, 0, 0);
+    return c;
+  }
+  function getPixels(canvas) {
+    return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  }
+
+  // --- 벽 텍스처 4종 (기존) ---
+  const TEX_BRICK = makeTex(CFG.TEX_SIZE, (d, s) => {
+    for (let y = 0; y < s; y++) {
+      for (let x = 0; x < s; x++) {
+        const row = Math.floor(y / 8), offset = (row % 2) * 16;
+        const localX = (x + offset) % 32, localY = y % 8;
+        const i = (y * s + x) * 4;
+        if (localY === 0 || localX === 0) {
+          d[i]=40; d[i+1]=30; d[i+2]=25;
+        } else {
+          const n = ((x * 31 + y * 17) & 7) - 3;
+          d[i] = 178 + n; d[i+1] = 70 + (n>>1); d[i+2] = 60 + (n>>1);
+        }
+        d[i+3] = 255;
+      }
+    }
+  });
+  const TEX_STONE = makeTex(CFG.TEX_SIZE, (d, s) => {
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const n = ((x * 1103515245 + y * 12345) >>> 0) & 0xff;
+      const v = 110 + (n & 31);
+      const i = (y * s + x) * 4;
+      d[i]=v; d[i+1]=v; d[i+2]=v+5; d[i+3]=255;
+    }
+    for (let k = 0; k < 8; k++) {
+      const sx = (k*13)&63, sy = (k*29)&63;
+      for (let q = 0; q < 12; q++) {
+        const px = (sx + q) & 63, py = (sy + ((q*7)&7) - 3) & 63;
+        const i = (py * s + px) * 4;
+        d[i]=40; d[i+1]=40; d[i+2]=45; d[i+3]=255;
+      }
+    }
+  });
+  const TEX_TILE = makeTex(CFG.TEX_SIZE, (d, s) => {
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const tile = ((x >> 3) + (y >> 3)) & 1;
+      const lx = x & 7, ly = y & 7;
+      const i = (y * s + x) * 4;
+      if (lx === 0 || ly === 0 || lx === 7 || ly === 7) {
+        d[i]=25; d[i+1]=40; d[i+2]=75;
+      } else if (tile) { d[i]=60; d[i+1]=90; d[i+2]=160; }
+      else { d[i]=80; d[i+1]=130; d[i+2]=200; }
+      d[i+3] = 255;
+    }
+  });
+  const TEX_METAL = makeTex(CFG.TEX_SIZE, (d, s) => {
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const inPanel = (x % 16 < 14) && (y % 16 < 14);
+      const n = ((x * 1103515245 + y * 12345) >>> 0) & 0xff;
+      const i = (y * s + x) * 4;
+      if (!inPanel) { d[i]=25; d[i+1]=18; d[i+2]=12; }
+      else {
+        const rust = (n & 63);
+        d[i]=130+rust; d[i+1]=80+(rust>>1); d[i+2]=40+(rust>>2);
+      }
+      d[i+3] = 255;
+    }
+  });
+
+  // --- 바닥 텍스처: 체커보드 타일 (Wolf3D 스타일) ---
+  const TEX_FLOOR = makeTex(CFG.TEX_SIZE, (d, s) => {
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const tile = ((x >> 4) + (y >> 4)) & 1;
+      const i = (y * s + x) * 4;
+      if (tile) { d[i]=70; d[i+1]=65; d[i+2]=55; }
+      else { d[i]=55; d[i+1]=50; d[i+2]=42; }
+      // 모르타르 라인
+      if ((x & 15) === 0 || (y & 15) === 0) {
+        d[i]=Math.max(0, d[i]-25);
+        d[i+1]=Math.max(0, d[i+1]-25);
+        d[i+2]=Math.max(0, d[i+2]-25);
+      }
+      d[i+3] = 255;
+    }
+  });
+
+  // --- 천장 텍스처: 짙은 패널 ---
+  const TEX_CEIL = makeTex(CFG.TEX_SIZE, (d, s) => {
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const i = (y * s + x) * 4;
+      const inPanel = (x % 16 < 14) && (y % 16 < 14);
+      if (!inPanel) { d[i]=22; d[i+1]=18; d[i+2]=28; }
+      else {
+        const n = ((x * 7 + y * 13) * 1103515245) >>> 0;
+        const v = 35 + (n & 7);
+        d[i]=v; d[i+1]=v-3; d[i+2]=v+5;
+      }
+      d[i+3] = 255;
+    }
+  });
+
+  // --- 적 스프라이트 (64×64, 빌보드 시안색 직사각형 + 빨간 눈) ---
+  //    빌보드: 정면에서 보면 사람 형태
+  const TEX_ENEMY = makeTex(64, (d, s) => {
+    const c = s / 2;
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const dx = x - c + 0.5, dy = y - c + 0.5;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      const i = (y * s + x) * 4;
+      // 실루엣: 어두운 청록색
+      if (dist < 24) {
+        d[i]=50; d[i+1]=110; d[i+2]=130; d[i+3]=255;
+        // 어두운 윤곽
+        if (dist > 21) { d[i]=30; d[i+1]=60; d[i+2]=80; }
+        // 빨간 눈 (가로 위치 x ∈ [20..26, 38..44], y ∈ [16..22])
+        if (y >= 16 && y <= 22 && ((x >= 20 && x <= 26) || (x >= 38 && x <= 44))) {
+          d[i]=220; d[i+1]=40; d[i+2]=50;
+        }
+        // 입/가슴 디테일
+        if (y >= 32 && y <= 42 && dist < 14) {
+          d[i]=Math.max(0, d[i]-20);
+          d[i+1]=Math.max(0, d[i+1]-20);
+          d[i+2]=Math.max(0, d[i+2]-20);
+        }
+      } else {
+        // 크로마키 배경 (마젠타 → 나중에 alpha로 처리)
+        d[i]=255; d[i+1]=0; d[i+2]=255; d[i+3]=0; // transparent magenta
+      }
+    }
+  });
+
+  // --- 체력 아이템: 녹색 십자 + 흰색 박스 ---
+  const TEX_HEALTH = makeTex(64, (d, s) => {
+    const c = s / 2;
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const dx = x - c + 0.5, dy = y - c + 0.5;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      const i = (y * s + x) * 4;
+      if (dist < 22) {
+        // 흰색 박스
+        d[i]=220; d[i+1]=220; d[i+2]=220; d[i+3]=255;
+        if (dist > 19) { d[i]=160; d[i+1]=160; d[i+2]=160; }
+        // 녹색 십자
+        const hIn = (x >= 20 && x <= 44 && y >= 28 && y <= 36);
+        const vIn = (y >= 20 && y <= 44 && x >= 28 && x <= 36);
+        if (hIn || vIn) {
+          d[i]=50; d[i+1]=200; d[i+2]=80;
+        }
+      } else {
+        d[i]=255; d[i+1]=0; d[i+2]=255; d[i+3]=0;
+      }
+    }
+  });
+
+  // --- 탄약 아이템: 노란 탄알 박스 ---
+  const TEX_AMMO = makeTex(64, (d, s) => {
+    const c = s / 2;
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const dx = x - c + 0.5, dy = y - c + 0.5;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      const i = (y * s + x) * 4;
+      if (dist < 22) {
+        // 노란 박스
+        d[i]=220; d[i+1]=180; d[i+2]=40; d[i+3]=255;
+        if (dist > 19) { d[i]=160; d[i+1]=120; d[i+2]=20; }
+        // 탄알 표시 (3개 가로선)
+        if ((y === 24 || y === 32 || y === 40) && x >= 18 && x <= 46) {
+          d[i]=180; d[i+1]=220; d[i+2]=240;
+        }
+      } else {
+        d[i]=255; d[i+1]=0; d[i+2]=255; d[i+3]=0;
+      }
+    }
+  });
+
+  // --- 1인칭 권총 무기 텍스처 (320×200, 손 + 권총) ---
+  const WEAPON_W = 320, WEAPON_H = 200;
+  const TEX_WEAPON = (() => {
+    const c = document.createElement('canvas');
+    c.width = WEAPON_W; c.height = WEAPON_H;
+    const cx = c.getContext('2d');
+    // 투명 배경
+    cx.clearRect(0, 0, WEAPON_W, WEAPON_H);
+
+    // 손 (왼쪽 아래 큰 피부색 손)
+    cx.fillStyle = '#d4a373';
+    cx.beginPath();
+    cx.ellipse(80, 160, 60, 45, 0.2, 0, Math.PI * 2);
+    cx.fill();
+    // 손가락 디테일
+    cx.fillStyle = '#b88a5a';
+    for (let i = 0; i < 4; i++) {
+      cx.fillRect(40 + i * 14, 110, 10, 30);
+    }
+    cx.fillStyle = '#a37550';
+    cx.fillRect(120, 115, 15, 35);
+
+    // 권총 본체 (오른쪽 가운데)
+    cx.fillStyle = '#2a2a2a';
+    cx.fillRect(140, 90, 130, 40);
+    // 슬라이드 (상단)
+    cx.fillStyle = '#4a4a4a';
+    cx.fillRect(150, 80, 100, 20);
+    // 그립
+    cx.fillStyle = '#1a1a1a';
+    cx.fillRect(155, 130, 40, 60);
+    // 그립 텍스처
+    cx.fillStyle = '#3a3a3a';
+    for (let i = 0; i < 8; i++) {
+      cx.fillRect(158, 135 + i * 7, 34, 2);
+    }
+    // 총구
+    cx.fillStyle = '#111';
+    cx.fillRect(260, 95, 20, 30);
+    cx.fillStyle = '#000';
+    cx.fillRect(275, 100, 8, 20);
+    // 조준기
+    cx.fillStyle = '#666';
+    cx.fillRect(245, 75, 8, 8);
+    cx.fillRect(200, 75, 6, 8);
+    // 트리거
+    cx.fillStyle = '#444';
+    cx.fillRect(195, 130, 10, 18);
+    // 하이라이트
+    cx.fillStyle = 'rgba(255,255,255,0.15)';
+    cx.fillRect(150, 80, 100, 4);
+    cx.fillRect(150, 125, 110, 3);
+    return c;
+  })();
+
+  // 텍스처 표
+  const TEX_TABLE = [null, TEX_BRICK, TEX_STONE, TEX_TILE, TEX_METAL];
+  const texPixels = TEX_TABLE.map(t => t ? getPixels(t) : null);
+  const floorPixels = getPixels(TEX_FLOOR);
+  const ceilPixels = getPixels(TEX_CEIL);
+  const enemyPixels = getPixels(TEX_ENEMY);
+  const healthPixels = getPixels(TEX_HEALTH);
+  const ammoPixels = getPixels(TEX_AMMO);
+
+  // =====================================================
+  // 4) 스프라이트 (적, 아이템)
+  // =====================================================
+  const SPRITES = [
+    // 적 5마리 — 모두 빈 셀 검증 완료
+    { type: CFG.SPRITE_ENEMY, x: 4.5,  y: 6.5,  hp: CFG.ENEMY_HP, alive: true, tex: enemyPixels, attackCD: 0 },
+    { type: CFG.SPRITE_ENEMY, x: 12.5, y: 8.5,  hp: CFG.ENEMY_HP, alive: true, tex: enemyPixels, attackCD: 0 },
+    { type: CFG.SPRITE_ENEMY, x: 15.5, y: 13.5, hp: CFG.ENEMY_HP, alive: true, tex: enemyPixels, attackCD: 0 },
+    { type: CFG.SPRITE_ENEMY, x: 8.5,  y: 17.5, hp: CFG.ENEMY_HP, alive: true, tex: enemyPixels, attackCD: 0 },
+    { type: CFG.SPRITE_ENEMY, x: 19.5, y: 19.5, hp: CFG.ENEMY_HP, alive: true, tex: enemyPixels, attackCD: 0 },
+
+    // 체력 아이템 3개
+    { type: CFG.SPRITE_HEALTH, x: 5.5,  y: 17.5, alive: true, tex: healthPixels },
+    { type: CFG.SPRITE_HEALTH, x: 14.5, y: 1.5,  alive: true, tex: healthPixels },
+    { type: CFG.SPRITE_HEALTH, x: 19.5, y: 14.5, alive: true, tex: healthPixels },
+
+    // 탄약 아이템 4개
+    { type: CFG.SPRITE_AMMO, x: 8.5,  y: 6.5,  alive: true, tex: ammoPixels },
+    { type: CFG.SPRITE_AMMO, x: 21.5, y: 8.5,  alive: true, tex: ammoPixels },
+    { type: CFG.SPRITE_AMMO, x: 11.5, y: 14.5, alive: true, tex: ammoPixels },
+    { type: CFG.SPRITE_AMMO, x: 4.5,  y: 21.5, alive: true, tex: ammoPixels },
+  ];
+
+  // =====================================================
+  // 5) 플레이어 & 게임 상태
+  // =====================================================
+  const player = {
+    x: START.x, y: START.y,
+    angle: 0, dirX: 1, dirY: 0,
+    planeX: 0, planeY: 0.66,
+    hp: CFG.PLAYER_MAX_HP,
+    ammo: CFG.PLAYER_START_AMMO,
+    shootAnim: 0,         // ms (남은 recoil 시간)
+    shootCD: 0,           // ms (남은 쿨다운)
+    muzzleFlash: 0,       // ms (남은 머즐 플래시)
+    damageVignette: 0,    // ms
+    kills: 0,
+    alive: true,
+    invincible: 0,        // ms (피격 후 무적)
+  };
+
+  function resetPlayer() {
+    player.x = START.x; player.y = START.y;
+    player.angle = 0;
+    player.dirX = 1; player.dirY = 0;
+    player.planeX = 0; player.planeY = 0.66;
+    player.hp = CFG.PLAYER_MAX_HP;
+    player.ammo = CFG.PLAYER_START_AMMO;
+    player.shootAnim = 0; player.shootCD = 0; player.muzzleFlash = 0;
+    player.damageVignette = 0;
+    player.alive = true;
+    player.invincible = 1500;
+    player.kills = 0;
+    // 적/아이템 리셋
+    for (const s of SPRITES) {
+      if (s.type === CFG.SPRITE_ENEMY) { s.hp = CFG.ENEMY_HP; s.attackCD = 0; }
+      s.alive = true;
+    }
+    hideOverlay();
+  }
+
+  function rotatePlayer(delta) {
+    const c = Math.cos(delta), s = Math.sin(delta);
+    const dx = player.dirX, dy = player.dirY;
+    player.dirX = dx * c - dy * s;
+    player.dirY = dx * s + dy * c;
+    const px = player.planeX, py = player.planeY;
+    player.planeX = px * c - py * s;
+    player.planeY = px * s + py * c;
+    player.angle = Math.atan2(player.dirY, player.dirX);
+  }
+
+  // =====================================================
+  // 6) 충돌 검사
+  // =====================================================
+  function isWall(mx, my) {
+    if (mx < 0 || my < 0 || mx >= MAP_W || my >= MAP_H) return true;
+    return MAP[my * MAP_W + mx] !== 0;
+  }
+  function tryMove(nx, ny) {
+    const r = CFG.PLAYER_RADIUS;
+    // X축
+    const minX = Math.floor(nx - r), maxX = Math.floor(nx + r);
+    const minY = Math.floor(player.y - r), maxY = Math.floor(player.y + r);
+    let canX = true;
+    for (let my = minY; my <= maxY; my++) {
+      for (let mx = minX; mx <= maxX; mx++) {
+        if (isWall(mx, my)) { canX = false; break; }
+      }
+      if (!canX) break;
+    }
+    if (canX) player.x = nx;
+    // Y축
+    const minX2 = Math.floor(player.x - r), maxX2 = Math.floor(player.x + r);
+    const minY2 = Math.floor(ny - r), maxY2 = Math.floor(ny + r);
+    let canY = true;
+    for (let my = minY2; my <= maxY2; my++) {
+      for (let mx = minX2; mx <= maxX2; mx++) {
+        if (isWall(mx, my)) { canY = false; break; }
+      }
+      if (!canY) break;
+    }
+    if (canY) player.y = ny;
+  }
+  function spriteCollide(nx, ny, r) {
+    // 스프라이트와 충돌 (벽 + 다른 스프라이트)
+    const minX = Math.floor(nx - r), maxX = Math.floor(nx + r);
+    const minY = Math.floor(ny - r), maxY = Math.floor(ny + r);
+    for (let my = minY; my <= maxY; my++) {
+      for (let mx = minX; mx <= maxX; mx++) {
+        if (isWall(mx, my)) return true;
+      }
+    }
+    return false;
+  }
+
+  // =====================================================
+  // 7) 사운드 시스템 (Web Audio API 절차적 합성)
+  // =====================================================
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!CFG.AUDIO_ENABLED) return null;
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+      catch (e) { audioCtx = null; }
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playTone(freq, duration, type='square', volume=0.15, sweep=0) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, ac.currentTime);
+    if (sweep) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + sweep), ac.currentTime + duration);
+    g.gain.setValueAtTime(volume, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
+    o.connect(g).connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + duration);
+  }
+
+  function playNoise(duration, volume=0.1, filter=1000) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const bufSize = ac.sampleRate * duration;
+    const buf = ac.createBuffer(1, bufSize, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const f = ac.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = filter;
+    const g = ac.createGain();
+    g.gain.value = volume;
+    src.connect(f).connect(g).connect(ac.destination);
+    src.start();
+  }
+
+  const SND = {
+    shoot: () => { playNoise(0.12, 0.20, 800); playTone(180, 0.10, 'square', 0.10, -120); },
+    hit:   () => { playTone(420, 0.08, 'square', 0.12, -300); playNoise(0.05, 0.08, 2000); },
+    hurt:  () => { playTone(220, 0.18, 'sawtooth', 0.18, -150); },
+    pickup:() => { playTone(660, 0.06, 'square', 0.10, 0); setTimeout(() => playTone(880, 0.08, 'square', 0.10, 0), 60); },
+    enemyDie: () => { playTone(280, 0.20, 'sawtooth', 0.15, -200); playNoise(0.10, 0.08, 600); },
+    empty: () => { playTone(120, 0.04, 'square', 0.06, 0); },
+  };
+
+  // =====================================================
+  // 8) 입력 처리
+  // =====================================================
+  const keys = Object.create(null);
+  const KEY = {
+    ArrowUp: 'forward', ArrowDown: 'back',
+    ArrowLeft: 'left', ArrowRight: 'right',
+    KeyW: 'forward', KeyS: 'back',
+    KeyA: 'strafeL', KeyD: 'strafeR',
+  };
+  let minimapVisible = CFG.MINIMAP_DEFAULT;
+  let paused = true;
+  let showRays = CFG.SHOW_RAYS;
+  let gameOver = false;
+  let gameWon = false;
+
+  function hideOverlay() {
+    const ov = document.getElementById('overlay');
+    if (ov) ov.classList.add('hidden');
+  }
+  function showOverlay(html) {
+    const ov = document.getElementById('overlay');
+    if (!ov) return;
+    ov.innerHTML = html;
+    ov.classList.remove('hidden');
+    paused = true;
+  }
+
+  function tryShoot() {
+    if (!player.alive || player.shootCD > 0) return;
+    if (player.ammo <= 0) { SND.empty(); return; }
+    player.ammo--;
+    player.shootCD = CFG.FIRE_COOLDOWN_MS;
+    player.shootAnim = CFG.RECOIL_DURATION_MS;
+    player.muzzleFlash = 60;
+    SND.shoot();
+
+    // 화면 중앙 방향으로 광선 발사 → 가장 가까운 적 찾기
+    const hitSprite = castShootRay();
+    if (hitSprite && hitSprite.type === CFG.SPRITE_ENEMY) {
+      hitSprite.hp -= CFG.BULLET_DAMAGE;
+      SND.hit();
+      // 히트마커 표시
+      const hm = document.getElementById('hitmarker');
+      hm.classList.add('show');
+      setTimeout(() => hm.classList.remove('show'), 120);
+      if (hitSprite.hp <= 0) {
+        hitSprite.alive = false;
+        player.kills++;
+        SND.enemyDie();
+      }
+    } else {
+      SND.hit(); // 벽에 부딪혀도 작은 타격음
+    }
+  }
+
+  function castShootRay() {
+    // DDA 광선 — 화면 중앙 방향 (dirX, dirY)
+    const rdx = player.dirX, rdy = player.dirY;
+    let mx = Math.floor(player.x), my = Math.floor(player.y);
+    const ddx = Math.abs(1 / rdx), ddy = Math.abs(1 / rdy);
+    let sx, sy, sdx, sdy;
+    if (rdx < 0) { sx = -1; sdx = (player.x - mx) * ddx; }
+    else { sx = 1; sdx = (mx + 1 - player.x) * ddx; }
+    if (rdy < 0) { sy = -1; sdy = (player.y - my) * ddy; }
+    else { sy = 1; sdy = (my + 1 - player.y) * ddy; }
+
+    let dist = 0;
+    let hit = false, side = 0, safety = 64;
+    while (!hit && safety-- > 0) {
+      if (sdx < sdy) { dist = sdx; sdx += ddx; mx += sx; side = 0; }
+      else { dist = sdy; sdy += ddy; my += sy; side = 1; }
+      if (mx < 0 || my < 0 || mx >= MAP_W || my >= MAP_H) { hit = true; break; }
+      if (MAP[my * MAP_W + mx] > 0) hit = true;
+    }
+    const wallDist = dist;
+
+    // 같은 광선 경로상의 살아있는 스프라이트 거리 계산 (월드 좌표)
+    // 광선: (px + rdx*t, py + rdy*t), t = distance
+    let nearest = null, nearestT = wallDist;
+    for (const s of SPRITES) {
+      if (!s.alive) continue;
+      const ox = s.x - player.x, oy = s.y - player.y;
+      // 광선까지의 최근접 거리 (스칼라 투영)
+      const t = ox * rdx + oy * rdy;        // 진행 거리
+      if (t < 0.2 || t > nearestT) continue; // 너무 가까이/멀리
+      // 광선에 수직인 거리 (스프라이트 중심까지)
+      const cx = ox - rdx * t, cy = oy - rdy * t;
+      const perpDist = Math.sqrt(cx*cx + cy*cy);
+      if (perpDist < 0.4) { // 스프라이트 반경
+        nearest = s;
+        nearestT = t;
+      }
+    }
+    return nearest;
+  }
+
+  function updateSprites(dt) {
+    if (!player.alive) return;
+    for (const s of SPRITES) {
+      if (!s.alive) continue;
+      if (s.type !== CFG.SPRITE_ENEMY) continue;
+
+      // 적이 살아있고 일정 범위 안에 있으면 플레이어 추적
+      const dx = player.x - s.x, dy = player.y - s.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < 8 && dist > CFG.ENEMY_ATTACK_RANGE) {
+        const speed = CFG.ENEMY_SPEED * dt / 16.67;
+        const nx = s.x + (dx / dist) * speed;
+        const ny = s.y + (dy / dist) * speed;
+        if (!spriteCollide(nx, ny, 0.2)) {
+          s.x = nx; s.y = ny;
+        }
+      }
+      // 접촉 데미지
+      s.attackCD = Math.max(0, s.attackCD - dt);
+      if (dist < CFG.ENEMY_ATTACK_RANGE && s.attackCD <= 0 && player.invincible <= 0) {
+        damagePlayer(CFG.ENEMY_DAMAGE);
+        s.attackCD = 700;
+      }
+    }
+  }
+
+  function damagePlayer(amount) {
+    player.hp -= amount;
+    player.invincible = 400;
+    player.damageVignette = 250;
+    SND.hurt();
+    const v = document.getElementById('dmgvignette');
+    v.classList.add('show');
+    setTimeout(() => v.classList.remove('show'), 200);
+    if (player.hp <= 0) {
+      player.hp = 0;
+      player.alive = false;
+      gameOver = true;
+      showOverlay(`
+        <div class="gameover">
+          <h1>YOU DIED</h1>
+          <div class="subtitle">처치수: <b>${player.kills}</b> / 5</div>
+          <div class="start">▶ CLICK TO RESTART</div>
+        </div>
+      `);
+    }
+  }
+
+  function checkPickups() {
+    for (const s of SPRITES) {
+      if (!s.alive) continue;
+      if (s.type === CFG.SPRITE_ENEMY) continue;
+      const dx = player.x - s.x, dy = player.y - s.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < CFG.PICKUP_RANGE) {
+        if (s.type === CFG.SPRITE_HEALTH) {
+          if (player.hp < CFG.PLAYER_MAX_HP) {
+            player.hp = Math.min(CFG.PLAYER_MAX_HP, player.hp + CFG.HEALTH_AMOUNT);
+            s.alive = false;
+            SND.pickup();
+            showPickupMsg(`+${CFG.HEALTH_AMOUNT} HP`);
+          }
+        } else if (s.type === CFG.SPRITE_AMMO) {
+          if (player.ammo < CFG.PLAYER_MAX_AMMO) {
+            player.ammo = Math.min(CFG.PLAYER_MAX_AMMO, player.ammo + CFG.AMMO_AMOUNT);
+            s.alive = false;
+            SND.pickup();
+            showPickupMsg(`+${CFG.AMMO_AMMOUNT} AMMO`);
+          }
+        }
+      }
+    }
+    // 승리 체크
+    if (player.kills >= 5 && !gameWon) {
+      gameWon = true;
+      showOverlay(`
+        <h1>LEVEL CLEAR!</h1>
+        <div class="subtitle">모든 적 처치 완료</div>
+        <div class="start">▶ CLICK TO RESTART</div>
+      `);
+    }
+  }
+
+  let pickupTimer = 0;
+  function showPickupMsg(text) {
+    const m = document.getElementById('pickupmsg');
+    m.textContent = text;
+    m.classList.add('show');
+    pickupTimer = 1500;
+  }
+
+  // 키보드 이벤트
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM') { minimapVisible = !minimapVisible; e.preventDefault(); return; }
+    if (e.code === 'KeyR') {
+      if (gameOver || gameWon) {
+        gameOver = false; gameWon = false;
+        resetPlayer();
+      } else {
+        resetPlayer();
+      }
+      e.preventDefault(); return;
+    }
+    if (e.code === 'KeyV') { showRays = !showRays; e.preventDefault(); return; }
+    if (e.code === 'KeyN') { CFG.AUDIO_ENABLED = !CFG.AUDIO_ENABLED; e.preventDefault(); return; }
+    if (e.code === 'Space') {
+      if (paused && !gameOver && !gameWon) {
+        paused = false;
+        hideOverlay();
+      } else if (!paused) {
+        tryShoot();
+      }
+      e.preventDefault();
+      return;
+    }
+    if (KEY[e.code]) {
+      keys[KEY[e.code]] = true;
+      if (paused && !gameOver && !gameWon) {
+        paused = false;
+        hideOverlay();
+      }
+      e.preventDefault();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (KEY[e.code]) { keys[KEY[e.code]] = false; e.preventDefault(); }
+  });
+
+  // 마우스 클릭으로 발사 (캔버스 선언 후에 등록됨)
+  // → renderWeapon / render / loop 하단으로 이동
+
+  // =====================================================
+  // 9) 캔버스 / 렌더링 컨텍스트
+  // =====================================================
+  const canvas = document.getElementById('view');
+  canvas.width = CFG.SCREEN_W;
+  canvas.height = CFG.SCREEN_H;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.imageSmoothingEnabled = false;
+  const fb = ctx.createImageData(CFG.SCREEN_W, CFG.SCREEN_H);
+  const fbData = fb.data;
+  // Z-buffer (벽까지의 수직거리) — 스프라이트 깊이 비교용
+  const zBuffer = new Float32Array(CFG.SCREEN_W);
+
+  // =====================================================
+  // 10) DDA 레이캐스팅 — 벽 + 바닥/천장 + 스프라이트
+  // =====================================================
+  function render() {
+    const W = CFG.SCREEN_W;
+    const H = CFG.SCREEN_H;
+    const data = fbData;
+    const T = CFG.TEX_SIZE;
+
+    const px = player.x, py = player.y;
+    const pdx = player.dirX, pdy = player.dirY;
+    const planeX = player.planeX, planeY = player.planeY;
+
+    // === (1) 바닥 + 천장 캐스팅 (수평 광선) ===
+    // 각 픽셀 행의 월드 평면까지의 거리
+    const halfH = H >> 1;
+    const halfW = W >> 1;
+    const distProj = (halfH * planeY) / 1.0; // 단순화된 깊이
+
+    for (let y = 0; y < halfH; y++) {
+      // y=0 → 가장 위(천장), y=halfH-1 → 수평선
+      // 천장 거리 (수평선 위로 멀어질수록 멀어짐)
+      const ceilDist = (halfH * 1.0) / (halfH - y);
+      // 바닥 거리 (수평선 아래 멀어질수록 멀어짐)
+      const floorDist = (halfH * 1.0) / (y + 1);
+
+      const floorStepX = (planeX * 2) * floorDist / W;
+      const floorStepY = (planeY * 2) * floorDist / W;
+      const ceilStepX = (planeX * 2) * ceilDist / W;
+      const ceilStepY = (planeY * 2) * ceilDist / W;
+
+      let floorX = px + pdx * floorDist - (halfW) * floorStepX;
+      let floorY = py + pdy * floorDist - (halfW) * floorStepY;
+      let ceilX = px + pdx * ceilDist - (halfW) * ceilStepX;
+      let ceilY = py + pdy * ceilDist - (halfW) * ceilStepY;
+
+      const floorShade = 1.0 / (1.0 + floorDist * floorDist * CFG.SHADE_FACTOR);
+      const ceilShade = 1.0 / (1.0 + ceilDist * ceilDist * CFG.SHADE_FACTOR * 0.8);
+      const ceilRow = y;
+      const floorRow = H - 1 - y;
+
+      for (let x = 0; x < W; x++) {
+        // === 바닥 픽셀 ===
+        const fcx = floorX | 0, fcy = floorY | 0;
+        if (fcx >= 0 && fcx < MAP_W && fcy >= 0 && fcy < MAP_H) {
+          let ftx = ((floorX - fcx) * T) | 0;
+          let fty = ((floorY - fcy) * T) | 0;
+          ftx = ftx < 0 ? 0 : (ftx >= T ? T - 1 : ftx);
+          fty = fty < 0 ? 0 : (fty >= T ? T - 1 : fty);
+          const fti = (fty * T + ftx) * 4;
+          const fi = (floorRow * W + x) * 4;
+          data[fi]   = (floorPixels[fti]   * floorShade) | 0;
+          data[fi+1] = (floorPixels[fti+1] * floorShade) | 0;
+          data[fi+2] = (floorPixels[fti+2] * floorShade) | 0;
+          data[fi+3] = 255;
+        }
+        floorX += floorStepX;
+        floorY += floorStepY;
+
+        // === 천장 픽셀 ===
+        const ccx = ceilX | 0, ccy = ceilY | 0;
+        if (ccx >= 0 && ccx < MAP_W && ccy >= 0 && ccy < MAP_H) {
+          let ctx2 = ((ceilX - ccx) * T) | 0;
+          let cty = ((ceilY - ccy) * T) | 0;
+          ctx2 = ctx2 < 0 ? 0 : (ctx2 >= T ? T - 1 : ctx2);
+          cty = cty < 0 ? 0 : (cty >= T ? T - 1 : cty);
+          const cti = (cty * T + ctx2) * 4;
+          const ci = (ceilRow * W + x) * 4;
+          data[ci]   = (ceilPixels[cti]   * ceilShade) | 0;
+          data[ci+1] = (ceilPixels[cti+1] * ceilShade) | 0;
+          data[ci+2] = (ceilPixels[cti+2] * ceilShade) | 0;
+          data[ci+3] = 255;
+        }
+        ceilX += ceilStepX;
+        ceilY += ceilStepY;
+      }
+    }
+
+    // 수평선 라인 (어두운 경계)
+    for (let x = 0; x < W; x++) {
+      const i = (halfH * W + x) * 4;
+      data[i]=10; data[i+1]=8; data[i+2]=5; data[i+3]=255;
+    }
+
+    // === (2) 벽 컬럼별 DDA ===
+    for (let x = 0; x < W; x++) {
+      const camX = (2 * x / W) - 1;
+      const rayDirX = pdx + planeX * camX;
+      const rayDirY = pdy + planeY * camX;
+
+      let mapX = Math.floor(px);
+      let mapY = Math.floor(py);
+      const deltaDistX = (rayDirX === 0) ? 1e30 : Math.abs(1 / rayDirX);
+      const deltaDistY = (rayDirY === 0) ? 1e30 : Math.abs(1 / rayDirY);
+      let stepX, stepY, sideDistX, sideDistY;
+      if (rayDirX < 0) { stepX = -1; sideDistX = (px - mapX) * deltaDistX; }
+      else { stepX = 1; sideDistX = (mapX + 1 - px) * deltaDistX; }
+      if (rayDirY < 0) { stepY = -1; sideDistY = (py - mapY) * deltaDistY; }
+      else { stepY = 1; sideDistY = (mapY + 1 - py) * deltaDistY; }
+
+      let hit = false, side = 0, safety = 64;
+      while (!hit && safety-- > 0) {
+        if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
+        else { sideDistY += deltaDistY; mapY += stepY; side = 1; }
+        if (mapX < 0 || mapY < 0 || mapX >= MAP_W || mapY >= MAP_H) { hit = true; break; }
+        if (MAP[mapY * MAP_W + mapX] > 0) hit = true;
+      }
+
+      let perpDist;
+      if (side === 0) perpDist = (mapX - px + (1 - stepX) / 2) / rayDirX;
+      else perpDist = (mapY - py + (1 - stepY) / 2) / rayDirY;
+      if (!isFinite(perpDist) || perpDist < 0.001) perpDist = 0.001;
+      zBuffer[x] = perpDist;
+
+      const lineH = (H / perpDist) | 0;
+      const drawStart = ((-lineH) >> 1) + halfH;
+      const drawEnd = (lineH >> 1) + halfH;
+      const yStart = Math.max(0, drawStart);
+      const yEnd = Math.min(H - 1, drawEnd);
+
+      const shade = 1.0 / (1.0 + perpDist * perpDist * CFG.SHADE_FACTOR);
+      const sideMul = (side === 0) ? 1.0 : CFG.SIDE_DARKEN;
+      const wallType = (mapX < 0 || mapY < 0 || mapX >= MAP_W || mapY >= MAP_H)
+        ? 1 : MAP[mapY * MAP_W + mapX];
+      const tex = texPixels[wallType] || texPixels[1];
+
+      let wallX;
+      if (side === 0) wallX = py + perpDist * rayDirY;
+      else wallX = px + perpDist * rayDirX;
+      wallX -= Math.floor(wallX);
+      let texX = (wallX * T) | 0;
+      const texCol = ((side === 0 && rayDirX > 0) || (side === 1 && rayDirY < 0))
+        ? (T - texX - 1) : texX;
+
+      const texStep = T / lineH;
+      let texPos = (drawStart - halfH + (lineH >> 1)) * texStep;
+
+      for (let y = yStart; y <= yEnd; y++) {
+        const texY = (texPos | 0) & (T - 1);
+        texPos += texStep;
+        const ti = (texY * T + texCol) * 4;
+        const tr = tex[ti], tg = tex[ti+1], tb = tex[ti+2];
+        const i = (y * W + x) * 4;
+        data[i]   = (tr * shade * sideMul) | 0;
+        data[i+1] = (tg * shade * sideMul) | 0;
+        data[i+2] = (tb * shade * sideMul) | 0;
+        data[i+3] = 255;
+      }
+    }
+
+    // === (3) 스프라이트 렌더링 (깊이 정렬) ===
+    // 살아있는 스프라이트 + 거리 계산
+    const visibleSprites = [];
+    for (let i = 0; i < SPRITES.length; i++) {
+      const s = SPRITES[i];
+      if (!s.alive) continue;
+      const dx = s.x - px, dy = s.y - py;
+      const distSq = dx*dx + dy*dy;
+      visibleSprites.push({ s, distSq });
+    }
+    // 먼 순서로 정렬 (back-to-front)
+    visibleSprites.sort((a, b) => b.distSq - a.distSq);
+
+    for (const { s } of visibleSprites) {
+      const dx = s.x - px, dy = s.y - py;
+
+      // 카메라 공간 변환
+      const invDet = 1.0 / (planeX * pdy - pdx * planeY);
+      const transformX = invDet * (pdy * dx - pdx * dy);
+      const transformY = invDet * (-planeY * dx + planeX * dy);
+      if (transformY <= 0.01) continue;
+
+      const spriteScreenX = halfW * (1 + transformX / transformY);
+      const spriteHeight = Math.abs(H / transformY);
+      const spriteWidth = spriteHeight;
+
+      const drawStartY = Math.max(0, (-spriteHeight >> 1) + halfH);
+      const drawEndY = Math.min(H - 1, (spriteHeight >> 1) + halfH);
+      const drawStartX = Math.max(0, (-spriteWidth >> 1) + spriteScreenX);
+      const drawEndX = Math.min(W - 1, (spriteWidth >> 1) + spriteScreenX);
+
+      const texW2 = 64, texH2 = 64;
+      const texXStep = texW2 / spriteWidth;
+      const texYStep = texH2 / spriteHeight;
+      // 텍스처 좌표 계산 (Lode's 공식)
+      //   texX = (drawStartX - (-spriteWidth/2 + spriteScreenX)) * (texW/spriteWidth)
+      //        = (drawStartX + spriteWidth/2 - spriteScreenX) * texXStep
+      let texX = (drawStartX + spriteWidth * 0.5 - spriteScreenX) * texXStep;
+      let texY = (drawStartY + spriteHeight * 0.5 - halfH) * texYStep;
+
+      const shade = 1.0 / (1.0 + transformY * transformY * CFG.SHADE_FACTOR);
+      // 적은 약간 빨간 톤 추가
+      const enemyTint = (s.type === CFG.SPRITE_ENEMY) ? 1.15 : 1.0;
+
+      for (let stripe = drawStartX; stripe <= drawEndX; stripe++) {
+        const texXIdx = texX | 0;
+        texX += texXStep;
+        if (texXIdx < 0 || texXIdx >= texW2) continue;
+        if (transformY >= zBuffer[stripe]) continue;
+
+        let yPos = texY;
+        for (let y = drawStartY; y <= drawEndY; y++) {
+          const texYIdx = yPos | 0;
+          yPos += texYStep;
+          if (texYIdx < 0 || texYIdx >= texH2) continue;
+          const ti = (texYIdx * texW2 + texXIdx) * 4;
+          const tr = s.tex[ti], tg = s.tex[ti+1], tb = s.tex[ti+2], ta = s.tex[ti+3];
+          // 크로마키: magenta (255,0,255) 또는 투명 (a=0)
+          if (ta < 16) continue;
+          if (tr > 240 && tg < 16 && tb > 240) continue;
+          const i = (y * W + stripe) * 4;
+          data[i]   = Math.min(255, (tr * shade * enemyTint) | 0);
+          data[i+1] = (tg * shade) | 0;
+          data[i+2] = (tb * shade) | 0;
+          data[i+3] = 255;
+        }
+      }
+    }
+
+    ctx.putImageData(fb, 0, 0);
+
+    // === (4) 1인칭 무기 오버레이 ===
+    renderWeapon();
+
+    // === (5) 미니맵 ===
+    if (minimapVisible) drawMinimap();
+
+    // === (6) [DEBUG] 광선 시각화 ===
+    drawRaysDebug();
+  }
+
+  // =====================================================
+  // 11) 1인칭 무기 렌더링
+  // =====================================================
+  function renderWeapon() {
+    if (!player.alive) return;
+    // 무기 위치 (화면 우하단)
+    const baseY = CFG.SCREEN_H - WEAPON_H * 0.7;
+    const baseX = CFG.SCREEN_W - WEAPON_W * 0.85;
+
+    // 발사 애니메이션 (위로 튀어오름)
+    let offsetY = 0;
+    if (player.shootAnim > 0) {
+      const t = player.shootAnim / CFG.RECOIL_DURATION_MS;
+      offsetY = -CFG.RECOIL_PIXELS * Math.sin(t * Math.PI);
+    }
+
+    ctx.drawImage(TEX_WEAPON, baseX, baseY + offsetY, WEAPON_W * 0.85, WEAPON_H * 0.85);
+
+    // 머즐 플래시
+    if (player.muzzleFlash > 0) {
+      const fx = baseX + WEAPON_W * 0.85 - 18;
+      const fy = baseY + offsetY + 22;
+      const radius = 12 + (player.muzzleFlash / 60) * 8;
+      const grad = ctx.createRadialGradient(fx, fy, 0, fx, fy, radius);
+      grad.addColorStop(0, 'rgba(255, 230, 120, 0.95)');
+      grad.addColorStop(0.4, 'rgba(255, 160, 50, 0.6)');
+      grad.addColorStop(1, 'rgba(255, 80, 20, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fx, fy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // =====================================================
+  // 12) 미니맵
+  // =====================================================
+  function drawMinimap() {
+    const S = CFG.MINIMAP_SCALE;
+    const PAD = CFG.MINIMAP_PAD;
+    const mw = MAP_W * S;
+    const mh = MAP_H * S;
+    const ox = CFG.SCREEN_W - mw - PAD;
+    const oy = CFG.SCREEN_H - mh - PAD - 90; // combat HUD 위에 배치
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.fillRect(ox - 2, oy - 2, mw + 4, mh + 4);
+    ctx.strokeStyle = 'rgba(255, 184, 77, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ox - 2, oy - 2, mw + 4, mh + 4);
+
+    // 벽
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        const v = MAP[y * MAP_W + x];
+        if (v === 0) continue;
+        const c = [null, '#aa3a3a', '#888', '#3a6acc', '#cc7733'][v] || '#888';
+        ctx.fillStyle = c;
+        ctx.fillRect(ox + x * S, oy + y * S, S, S);
+      }
+    }
+
+    // 스프라이트 (적=빨강, 체력=녹색, 탄약=노랑)
+    for (const s of SPRITES) {
+      if (!s.alive) continue;
+      let col = '#fff';
+      if (s.type === CFG.SPRITE_ENEMY) col = '#ff4040';
+      else if (s.type === CFG.SPRITE_HEALTH) col = '#40ff60';
+      else if (s.type === CFG.SPRITE_AMMO) col = '#ffd040';
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(ox + s.x * S, oy + s.y * S, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 플레이어
+    const cx = ox + player.x * S;
+    const cy = oy + player.y * S;
+    ctx.strokeStyle = '#ffb84d';
+    ctx.fillStyle = '#ffb84d';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + player.dirX * 14, cy + player.dirY * 14);
+    ctx.stroke();
+    const fov = CFG.FOV;
+    const leftA = player.angle - fov / 2;
+    const rightA = player.angle + fov / 2;
+    ctx.strokeStyle = 'rgba(255, 184, 77, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(leftA) * 14, cy + Math.sin(leftA) * 14);
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(rightA) * 14, cy + Math.sin(rightA) * 14);
+    ctx.stroke();
+  }
+
+  function drawRaysDebug() {
+    if (!showRays) return;
+    const S = CFG.MINIMAP_SCALE;
+    const PAD = CFG.MINIMAP_PAD;
+    const ox = CFG.SCREEN_W - MAP_W * S - PAD;
+    const oy = CFG.SCREEN_H - MAP_H * S - PAD - 90;
+    const step = CFG.RAY_VIS_STEP;
+    const W = CFG.SCREEN_W;
+    ctx.strokeStyle = 'rgba(255, 240, 130, 0.95)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let col = 0; col < W; col += step) {
+      const camX = (2 * col / W) - 1;
+      const rdx = player.dirX + player.planeX * camX;
+      const rdy = player.dirY + player.planeY * camX;
+      let mx = Math.floor(player.x), my = Math.floor(player.y);
+      const ddx = (rdx === 0) ? 1e30 : Math.abs(1 / rdx);
+      const ddy = (rdy === 0) ? 1e30 : Math.abs(1 / rdy);
+      let sx, sy, sdx, sdy;
+      if (rdx < 0) { sx = -1; sdx = (player.x - mx) * ddx; }
+      else { sx = 1; sdx = (mx + 1 - player.x) * ddx; }
+      if (rdy < 0) { sy = -1; sdy = (player.y - my) * ddy; }
+      else { sy = 1; sdy = (my + 1 - player.y) * ddy; }
+      let hit = false, safety = 64;
+      while (!hit && safety-- > 0) {
+        if (sdx < sdy) { sdx += ddx; mx += sx; }
+        else { sdy += ddy; my += sy; }
+        if (mx < 0 || my < 0 || mx >= MAP_W || my >= MAP_H) { hit = true; break; }
+        if (MAP[my * MAP_W + mx] > 0) hit = true;
+      }
+      ctx.moveTo(ox + player.x * S, oy + player.y * S);
+      ctx.lineTo(ox + mx * S, oy + my * S);
+    }
+    ctx.stroke();
+  }
+
+  // =====================================================
+  // 13) HUD 갱신
+  // =====================================================
+  const fpsEl = document.getElementById('fps');
+  const posEl = document.getElementById('pos');
+  const dirEl = document.getElementById('dir');
+  const mapEl = document.getElementById('mapstat');
+  const killsEl = document.getElementById('kills');
+  const hpFill = document.getElementById('hpfill');
+  const hpNum = document.getElementById('hpnum');
+  const ammoNum = document.getElementById('ammonum');
+  const crosshair = document.getElementById('crosshair');
+
+  function updateHUD() {
+    hpNum.textContent = player.hp | 0;
+    const hpPct = player.hp / CFG.PLAYER_MAX_HP;
+    hpFill.style.width = (hpPct * 100) + '%';
+    if (hpPct > 0.6) hpFill.style.background = 'var(--hp-hi)';
+    else if (hpPct > 0.3) hpFill.style.background = 'var(--hp-mid)';
+    else hpFill.style.background = 'var(--hp-low)';
+
+    ammoNum.textContent = player.ammo;
+    killsEl.textContent = player.kills + ' / 5';
+
+    // 발사 중 크로스헤어 빨강
+    if (player.shootCD > 0) crosshair.classList.add('shoot');
+    else crosshair.classList.remove('shoot');
+
+    posEl.textContent = `(${player.x.toFixed(2)}, ${player.y.toFixed(2)})`;
+    const deg = (((Math.atan2(player.dirY, player.dirX) * 180 / Math.PI) % 360) + 360) % 360;
+    dirEl.textContent = deg.toFixed(0) + '°';
+    mapEl.textContent = minimapVisible ? 'ON' : 'OFF';
+  }
+
+  // =====================================================
+  // 14) 메인 루프
+  // =====================================================
+  let lastTime = performance.now();
+  let fpsAccum = 0, fpsFrames = 0, fpsTimer = 0;
+
+  function loop(now) {
+    const dt = Math.min(now - lastTime, 50);
+    lastTime = now;
+
+    // 타이머 감소
+    player.shootCD = Math.max(0, player.shootCD - dt);
+    player.shootAnim = Math.max(0, player.shootAnim - dt);
+    player.muzzleFlash = Math.max(0, player.muzzleFlash - dt);
+    player.invincible = Math.max(0, player.invincible - dt);
+    pickupTimer = Math.max(0, pickupTimer - dt);
+    if (pickupTimer <= 0) {
+      const pm = document.getElementById('pickupmsg');
+      if (pm) pm.classList.remove('show');
+    }
+
+    if (!paused && player.alive) {
+      // 회전
+      const rotStep = CFG.ROT_SPEED * dt;
+      if (keys.left) rotatePlayer(-rotStep);
+      if (keys.right) rotatePlayer(rotStep);
+
+      // 이동
+      const moveStep = CFG.MOVE_SPEED * dt / 16.67;
+      const dx = player.dirX * moveStep;
+      const dy = player.dirY * moveStep;
+      const sxL = player.dirY * moveStep;
+      const syL = -player.dirX * moveStep;
+
+      if (keys.forward) tryMove(player.x + dx, player.y + dy);
+      if (keys.back)    tryMove(player.x - dx, player.y - dy);
+      if (keys.strafeL) tryMove(player.x + sxL, player.y + syL);
+      if (keys.strafeR) tryMove(player.x - sxL, player.y - syL);
+
+      updateSprites(dt);
+      checkPickups();
+      render();
+    }
+
+    fpsFrames++;
+    fpsAccum += dt;
+    fpsTimer += dt;
+    if (fpsTimer >= 250) {
+      const fps = (1000 / (fpsAccum / fpsFrames)) | 0;
+      fpsEl.textContent = fps + '';
+      fpsAccum = 0; fpsFrames = 0; fpsTimer = 0;
+      updateHUD();
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  // 오버레이 클릭 → 게임 시작 / 재시작
+  document.getElementById('overlay').addEventListener('click', () => {
+    if (gameOver || gameWon) {
+      gameOver = false; gameWon = false;
+      resetPlayer();
+      return;
+    }
+    paused = false;
+    hideOverlay();
+    ensureAudio(); // 첫 클릭에 AudioContext 활성화
+  });
+
+  // 마우스 클릭으로 발사 (캔버스 선언 후에 등록)
+  canvas.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    if (gameOver || gameWon) {
+      gameOver = false; gameWon = false;
+      resetPlayer();
+      return;
+    }
+    if (paused) {
+      paused = false; hideOverlay();
+      return;
+    }
+    tryShoot();
+  });
+
+  // 첫 프레임 (정지 상태)
+  render();
+
+  requestAnimationFrame(loop);
+})();
+</script>
 </body>
 </html>
