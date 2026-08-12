@@ -10,7 +10,7 @@ Three.js 같은 3D 라이브러리 없이, **오직 2D 캔버스와 순수 자�
 
 ## 🎬 라이브 데모 (Live Demo)
 
-> **👉 [https://raycasting-doom.vercel.app/](https://raycasting-doom.vercel.app/)** — 브라우저에서 바로 실행 (60fps, HTML5 Canvas)
+> **👉 [https://sigco3111.github.io/raycasting-doom/](https://sigco3111.github.io/raycasting-doom/)** — 브라우저에서 바로 실행 (60fps, HTML5 Canvas)
 
 | | |
 |---|---|
@@ -36,7 +36,7 @@ Three.js 같은 3D 라이브러리 없이, **오직 2D 캔버스와 순수 자�
 | **모델** | MiniMax-M3 |
 | **실행 환경** | OpenCode CLI |
 | **저장소** | [`sigco3111/raycasting-doom`](https://github.com/sigco3111/raycasting-doom) |
-| **라이브** | [https://raycasting-doom.vercel.app/](https://raycasting-doom.vercel.app/) |
+| **라이브** | [https://sigco3111.github.io/raycasting-doom/](https://sigco3111.github.io/raycasting-doom/) |
 | **라이선스** | MIT |
 | **의존성** | 없음 (HTML5 Canvas, 단일 HTML) |
 
@@ -161,7 +161,7 @@ ctx.fillStyle = `rgb(${r|0}, ${g|0}, ${b|0})`;
 ## 🚀 실행 방법 (Quick Start)
 
 ### 방법 1: 라이브 데모 (가장 간단)
-위 [🎬 라이브 데모](https://raycasting-doom.vercel.app/) 링크 클릭 → 즉시 실행
+위 [🎬 라이브 데모](https://sigco3111.github.io/raycasting-doom/) 링크 클릭 → 즉시 실행
 
 ### 방법 2: 그냥 브라우저로 열기
 ```bash
