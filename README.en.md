@@ -10,11 +10,11 @@ A **Raycasting rendering engine** built from scratch using **only 2D canvas and 
 
 ## 🎬 Live Demo
 
-> **👉 [https://raycasting-doom.vercel.app/](https://raycasting-doom.vercel.app/)** — Open in browser (60fps, HTML5 Canvas)
+> **👉 [https://sigco3111.github.io/raycasting-doom/](https://sigco3111.github.io/raycasting-doom/)** — Open in browser (60fps, HTML5 Canvas)
 
 | | |
 |---|---|
-| ![Demo](https://img.shields.io/badge/Live-Demo-7C3AED?style=for-the-badge&logo=vercel&logoColor=white) | [![Repo](https://img.shields.io/badge/GitHub-sigco3111%2Fraycasting--doom-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sigco3111/raycasting-doom) |
+| ![Demo](https://img.shields.io/badge/Live-Demo-222222?style=for-the-badge&logo=githubpages&logoColor=white) | [![Repo](https://img.shields.io/badge/GitHub-sigco3111%2Fraycasting--doom-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sigco3111/raycasting-doom) |
 | ![Status](https://img.shields.io/badge/Status-Live-22C55E?style=flat-square) | ![Stack](https://img.shields.io/badge/Stack-HTML5%20Canvas%20%2B%20Raycasting-000000?style=flat-square) |
 | ![License](https://img.shields.io/badge/License-MIT-F1C40F?style=flat-square) | ![Deps](https://img.shields.io/badge/Dependencies-0-9CA3AF?style=flat-square) |
 
@@ -36,7 +36,7 @@ This project's code is **automatically generated** using the model and prompt be
 | **Model** | MiniMax-M3 |
 | **Runtime** | OpenCode CLI |
 | **Repository** | [`sigco3111/raycasting-doom`](https://github.com/sigco3111/raycasting-doom) |
-| **Live** | [https://raycasting-doom.vercel.app/](https://raycasting-doom.vercel.app/) |
+| **Live** | [https://sigco3111.github.io/raycasting-doom/](https://sigco3111.github.io/raycasting-doom/) |
 | **License** | MIT |
 | **Dependencies** | None (HTML5 Canvas, single HTML file) |
 
@@ -163,7 +163,7 @@ ctx.fillStyle = `rgb(${r|0}, ${g|0}, ${b|0})`;
 ## 🚀 Quick Start
 
 ### Method 1: Live demo (easiest)
-Click the [🎬 Live Demo](https://raycasting-doom.vercel.app/) link above.
+Click the [🎬 Live Demo](https://sigco3111.github.io/raycasting-doom/) link above.
 
 ### Method 2: Just open in browser
 ```bash

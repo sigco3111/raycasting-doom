@@ -14,7 +14,7 @@ Three.js 같은 3D 라이브러리 없이, **오직 2D 캔버스와 순수 자�
 
 | | |
 |---|---|
-| ![Demo](https://img.shields.io/badge/Live-Demo-7C3AED?style=for-the-badge&logo=vercel&logoColor=white) | [![Repo](https://img.shields.io/badge/GitHub-sigco3111%2Fraycasting--doom-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sigco3111/raycasting-doom) |
+| ![Demo](https://img.shields.io/badge/Live-Demo-222222?style=for-the-badge&logo=githubpages&logoColor=white) | [![Repo](https://img.shields.io/badge/GitHub-sigco3111%2Fraycasting--doom-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sigco3111/raycasting-doom) |
 | ![Status](https://img.shields.io/badge/Status-Live-22C55E?style=flat-square) | ![Stack](https://img.shields.io/badge/Stack-HTML5%20Canvas%20%2B%20Raycasting-000000?style=flat-square) |
 | ![License](https://img.shields.io/badge/License-MIT-F1C40F?style=flat-square) | ![Deps](https://img.shields.io/badge/Dependencies-0-9CA3AF?style=flat-square) |
 
